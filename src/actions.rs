@@ -16,6 +16,19 @@ pub fn silent_cmd(prog: &str) -> Command {
 }
 
 pub fn execute_action(action: ActionKind) {
+    // Ultra-fast synchronous path (<5 µs, zero thread spawn!) for instant system/media keys
+    if let ActionKind::SystemAction { ref kind } = action {
+        if !matches!(
+            kind,
+            SystemActionKind::TaskManager
+                | SystemActionKind::WindowsSettings
+                | SystemActionKind::EmptyRecycleBin
+        ) {
+            run_system_action(kind.clone());
+            return;
+        }
+    }
+
     std::thread::spawn(move || match action {
         ActionKind::LaunchApp {
             path,

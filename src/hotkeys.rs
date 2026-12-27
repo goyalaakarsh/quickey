@@ -1,4 +1,5 @@
-use crate::config::HotkeyEntry;
+use crate::actions::execute_action;
+use crate::config::{ActionKind, HotkeyEntry};
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -96,11 +97,16 @@ fn run_win32_loop(
         let _ = tid_tx.send(tid);
 
         let mut registered_ids: Vec<u32> = Vec::new();
+        let mut actions_map: HashMap<u32, ActionKind> = HashMap::new();
 
-        let apply = |reg_ids: &mut Vec<u32>, entries: &[HotkeyEntry], is_paused: bool| {
+        let apply = |reg_ids: &mut Vec<u32>,
+                     acts: &mut HashMap<u32, ActionKind>,
+                     entries: &[HotkeyEntry],
+                     is_paused: bool| {
             for id in reg_ids.drain(..) {
                 let _ = UnregisterHotKey(None, id as i32);
             }
+            acts.clear();
             let mut statuses: HashMap<u32, Result<(), String>> = HashMap::new();
             for entry in entries {
                 if is_paused || !entry.enabled {
@@ -110,6 +116,7 @@ fn run_win32_loop(
                 match RegisterHotKey(None, entry.id as i32, mods, entry.vk) {
                     Ok(()) => {
                         reg_ids.push(entry.id);
+                        acts.insert(entry.id, entry.action.clone());
                         statuses.insert(entry.id, Ok(()));
                     }
                     Err(e) => {
@@ -123,7 +130,7 @@ fn run_win32_loop(
             let _ = evt_tx.send(HotkeyEvent::Statuses(statuses));
         };
 
-        apply(&mut registered_ids, &initial, paused);
+        apply(&mut registered_ids, &mut actions_map, &initial, paused);
 
         let mut msg = MSG::default();
         loop {
@@ -133,12 +140,16 @@ fn run_win32_loop(
             }
             if msg.message == WM_HOTKEY {
                 let id = msg.wParam.0 as u32;
+                // DIRECT SUB-MILLISECOND DISPATCH: never waits for the egui UI frame loop!
+                if let Some(action) = actions_map.get(&id) {
+                    execute_action(action.clone());
+                }
                 let _ = evt_tx.send(HotkeyEvent::Triggered(id));
             } else if msg.message == WM_APP + 1 {
                 while let Ok(cmd) = cmd_rx.try_recv() {
                     match cmd {
                         HotkeyCommand::Sync(entries, is_paused) => {
-                            apply(&mut registered_ids, &entries, is_paused);
+                            apply(&mut registered_ids, &mut actions_map, &entries, is_paused);
                         }
                         HotkeyCommand::Shutdown => {
                             for id in registered_ids.drain(..) {

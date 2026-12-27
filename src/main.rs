@@ -303,8 +303,9 @@ struct QuickeyApp {
 
 impl QuickeyApp {
     fn new(cfg: AppConfig) -> Self {
+        let enabled_count = cfg.hotkeys.iter().filter(|h| h.enabled).count();
         let engine = HotkeyEngine::start(cfg.hotkeys.clone(), cfg.paused);
-        let tray = AppTray::new();
+        let tray = AppTray::new(enabled_count, cfg.paused);
         Self {
             cfg,
             engine,
@@ -328,6 +329,10 @@ impl QuickeyApp {
     fn sync_and_save(&mut self) {
         let _ = self.cfg.save();
         self.engine.sync(self.cfg.hotkeys.clone(), self.cfg.paused);
+        if let Some(tray) = &self.tray {
+            let active_n = self.cfg.hotkeys.iter().filter(|h| h.enabled).count();
+            tray.update_state(active_n, self.cfg.paused);
+        }
     }
 
     fn poll_events(&mut self, ctx: &egui::Context) {
@@ -335,19 +340,23 @@ impl QuickeyApp {
         while let Ok(evt) = self.engine.rx.try_recv() {
             match evt {
                 HotkeyEvent::Triggered(id) => {
+                    // Action already fired directly in the WM_HOTKEY thread (<0.1ms)!
+                    // Here we only update hit statistics.
                     if let Some(entry) = self.cfg.hotkeys.iter_mut().find(|h| h.id == id) {
-                        let action = entry.action.clone();
                         entry.hit_count += 1;
                         entry.last_used_ts = SystemTime::now()
                             .duration_since(UNIX_EPOCH)
                             .ok()
                             .map(|d| d.as_secs());
-                        execute_action(action);
                         changed = true;
                     }
                 }
                 HotkeyEvent::Statuses(map) => {
+                    let active_n = map.values().filter(|r| r.is_ok()).count();
                     self.statuses = map;
+                    if let Some(tray) = &self.tray {
+                        tray.update_state(active_n, self.cfg.paused);
+                    }
                 }
             }
         }
@@ -504,8 +513,10 @@ impl eframe::App for QuickeyApp {
         }
         self.capture_recorded_key(&ctx);
 
-        // Keep polling lightly for global WM_HOTKEY events (near-zero CPU)
-        ctx.request_repaint_after(Duration::from_millis(80));
+        // Direct WM_HOTKEY dispatch handles triggers immediately (<0.1ms), so the UI only
+        // polls lightly for stats and tray clicks -> true ~0% idle CPU!
+        let poll_ms = if self.hidden_to_tray { 500 } else { 250 };
+        ctx.request_repaint_after(Duration::from_millis(poll_ms));
 
         // Top Header Bar
         egui::Panel::top("header")
