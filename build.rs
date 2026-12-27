@@ -9,6 +9,8 @@ fn main() {
         }
         res.set("ProductName", "Quickey");
         res.set("FileDescription", "Quickey Global Hotkey Manager");
+        res.set("CompanyName", "Aakarsh Goyal");
+        res.set("LegalCopyright", "© 2026 Aakarsh Goyal");
         let _ = res.compile();
     }
 }

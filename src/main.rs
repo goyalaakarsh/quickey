@@ -1070,6 +1070,21 @@ impl QuickeyApp {
                         }
                     });
                 }
+
+                ui.add_space(16.0);
+                ui.separator();
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("Quickey v1.0.0 · Built by")
+                            .size(11.0)
+                            .color(TEXT_MUTED),
+                    );
+                    ui.hyperlink_to(
+                        egui::RichText::new("Aakarsh Goyal").size(11.0).color(TEXT_PRIMARY),
+                        "https://aakarshgoyal.in",
+                    );
+                });
             });
     }
 
