@@ -325,6 +325,25 @@ fn run_system_action(kind: SystemActionKind) {
             }
             SystemActionKind::OpenEmojiPicker => send_combo(0x5B /* VK_LWIN */, 0xBE /* . */),
             SystemActionKind::ShowDesktop => send_combo(0x5B /* VK_LWIN */, 0x44 /* D */),
+            SystemActionKind::CloseWindow => {
+                use windows::Win32::Foundation::{LPARAM, WPARAM};
+                use windows::Win32::UI::WindowsAndMessaging::{
+                    GetClassNameW, GetForegroundWindow, GetShellWindow, PostMessageW, WM_CLOSE,
+                };
+                let hwnd = GetForegroundWindow();
+                if !hwnd.is_invalid() && hwnd != GetShellWindow() {
+                    let mut cls = [0u16; 64];
+                    let len = GetClassNameW(hwnd, &mut cls);
+                    let name = if len > 0 {
+                        String::from_utf16_lossy(&cls[..len as usize])
+                    } else {
+                        String::new()
+                    };
+                    if name != "Shell_TrayWnd" && name != "Progman" && name != "WorkerW" {
+                        let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                    }
+                }
+            }
         }
     }
 }

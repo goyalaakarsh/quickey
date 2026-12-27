@@ -48,6 +48,7 @@ pub enum SystemActionKind {
     EmptyRecycleBin,
     OpenEmojiPicker,
     ShowDesktop,
+    CloseWindow,
 }
 
 impl SystemActionKind {
@@ -63,6 +64,7 @@ impl SystemActionKind {
         SystemActionKind::WindowsSettings,
         SystemActionKind::EmptyRecycleBin,
         SystemActionKind::ShowDesktop,
+        SystemActionKind::CloseWindow,
     ];
 
     pub fn label(&self) -> &'static str {
@@ -79,6 +81,7 @@ impl SystemActionKind {
             SystemActionKind::EmptyRecycleBin => "Empty Recycle Bin",
             SystemActionKind::OpenEmojiPicker => "Emoji Picker",
             SystemActionKind::ShowDesktop => "Show Desktop",
+            SystemActionKind::CloseWindow => "Close Active Window",
         }
     }
 }
